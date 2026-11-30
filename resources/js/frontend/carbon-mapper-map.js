@@ -303,7 +303,14 @@ if (
     const sourceRate = Number(point.source_emission_rate);
 
     if (Number.isFinite(sourceRate)) {
-        const uncertainty = Number(point.source_emission_uncertainty);
+        const uncertaintyValue = point.source_emission_uncertainty;
+
+        const uncertainty =
+            uncertaintyValue !== null &&
+            uncertaintyValue !== undefined &&
+            uncertaintyValue !== ''
+                ? Number(uncertaintyValue)
+                : NaN;
 
         const uncertaintyText = Number.isFinite(uncertainty)
             ? ` ± ${escapePopupText(uncertainty.toLocaleString())}`
