@@ -699,7 +699,8 @@ if (
     if (Number.isFinite(sourceRate)) {
         const uncertaintyValue = point.source_emission_uncertainty;
 
-        const uncertainty = uncertaintyValue !== null &&
+        const uncertainty =
+            uncertaintyValue !== null &&
             uncertaintyValue !== undefined &&
             uncertaintyValue !== ''
                 ? Number(uncertaintyValue)
