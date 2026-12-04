@@ -10,9 +10,34 @@ use App\Services\UintahBasinCoverage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use App\Services\CarbonMapperSourceService;
+use App\Services\CarbonMapperAuthService;
 
 class CarbonMapperController extends Controller
 {
+    public function __construct(
+        protected CarbonMapperAuthService $auth
+    ) {}
+
+    protected function carbonMapperGet(string $url)
+    {
+        $send = function (string $token) use ($url) {
+            return \Illuminate\Support\Facades\Http::withToken($token)
+                ->acceptJson()
+                ->timeout(20)
+                ->get($url);
+        };
+
+        $token = $this->auth->getAccessToken();
+        $response = $send($token);
+
+        if ($response->status() === 401) {
+            $token = $this->auth->refreshAccessToken($token);
+            $response = $send($token);
+        }
+
+        return $response;
+    }
+
     /**
      * Display the Carbon Mapper methane map.
      */
@@ -75,7 +100,6 @@ class CarbonMapperController extends Controller
         $cacheKey,
         now()->addHours(12),
         function () use ($observationId) {
-            $token = config('services.carbon_mapper.token');
 
             $collections = [
                 'l3a-vis-ch4',
@@ -85,10 +109,7 @@ class CarbonMapperController extends Controller
             $itemResponse = null;
 
             foreach ($collections as $collection) {
-                $response = \Illuminate\Support\Facades\Http::withToken($token)
-                    ->acceptJson()
-                    ->timeout(20)
-                    ->get(
+                $response = $this->carbonMapperGet(
                         'https://api.carbonmapper.org/api/v1/stac/collections/'
                         . $collection
                         . '/items/'
@@ -123,10 +144,7 @@ class CarbonMapperController extends Controller
                 return null;
             }
 
-            $outlineResponse = \Illuminate\Support\Facades\Http::withToken($token)
-                ->acceptJson()
-                ->timeout(20)
-                ->get($assetUrl);
+            $outlineResponse = $this->carbonMapperGet($assetUrl);
 
             if (! $outlineResponse->successful()) {
                 return null;
@@ -285,6 +303,7 @@ $manualSourceUncertainty = $properties['source_emission_uncertainty'] ?? null;
 $manualSourceUnit = $properties['source_emission_unit'] ?? null;
 
             return [
+            'observation_number' => $observation->id,
             'observation_id' => $observation->observation_id,
             'latitude' => $observation->latitude,
             'longitude' => $observation->longitude,

@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\Http;
 
 class CarbonMapperSourceService
 {
+    public function __construct(
+        protected CarbonMapperAuthService $auth
+    ) {}
+
     /**
      * Return methane source information indexed by plume ID.
      *
@@ -36,12 +40,20 @@ class CarbonMapperSourceService
 
                 $url = 'https://api.carbonmapper.org/api/v1/catalog/sources.geojson';
 
-                $response = Http::withToken(
-                    config('services.carbon_mapper.token')
-                )
-                    ->acceptJson()
-                    ->timeout(20)
-                    ->get($url . '?' . $query);
+                $send = function (string $accessToken) use ($url, $query) {
+                    return Http::withToken($accessToken)
+                        ->acceptJson()
+                        ->timeout(20)
+                        ->get($url . '?' . $query);
+                };
+
+                $token = $this->auth->getAccessToken();
+                $response = $send($token);
+
+                if ($response->status() === 401) {
+                    $token = $this->auth->refreshAccessToken($token);
+                    $response = $send($token);
+                }
 
                 if (! $response->successful()) {
                     report(new \RuntimeException(

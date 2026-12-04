@@ -32,6 +32,11 @@ class Kernel extends ConsoleKernel
         ->dailyAt('02:00')
         ->withoutOverlapping();
 
+// Check Carbon Mapper credentials hourly and warn before expiration.
+$schedule->command('carbon-mapper:check-credentials')
+    ->hourly()
+    ->withoutOverlapping();
+
     // Process only newsletters explicitly scheduled for month-end delivery.
     // Continuation batches allow resuming after temporary mail provider errors.
     $schedule->command('broadcast:deliver')
