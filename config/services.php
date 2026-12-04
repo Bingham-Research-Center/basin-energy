@@ -92,6 +92,7 @@ return [
     'carbon_mapper' => [
         'base_url' => 'https://api.carbonmapper.org/api/v1',
         'token'    => env('CARBON_MAPPER_TOKEN'),
+        'alert_email' => env('CARBON_MAPPER_ALERT_EMAIL'),
     ],
 
     'synoptic' => [

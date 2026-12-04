@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\CarbonMapperSourceMeasurement;
+use App\Services\CarbonMapperAuthService;
 use App\Services\UintahBasinCoverage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -16,16 +17,12 @@ class RefreshCarbonMapperSources extends Command
     protected $description =
         'Manually refresh and permanently store Carbon Mapper source measurements';
 
-    public function handle(UintahBasinCoverage $coverage): int
+    public function handle(
+        UintahBasinCoverage $coverage,
+        CarbonMapperAuthService $auth
+    ): int
     {
         $this->info('Retrieving Carbon Mapper source measurements...');
-
-        $token = config('services.carbon_mapper.token');
-
-        if (! is_string($token) || trim($token) === '') {
-            $this->error('Carbon Mapper API token is not configured.');
-            return self::FAILURE;
-        }
 
         $bounds = $coverage->bounds();
 
@@ -45,10 +42,20 @@ class RefreshCarbonMapperSources extends Command
         ) . '/catalog/sources.geojson?' . $query;
 
         try {
-            $response = Http::withToken($token)
-                ->acceptJson()
-                ->timeout(60)
-                ->get($url);
+            $send = function (string $accessToken) use ($url) {
+                return Http::withToken($accessToken)
+                    ->acceptJson()
+                    ->timeout(60)
+                    ->get($url);
+            };
+
+            $token = $auth->getAccessToken();
+            $response = $send($token);
+
+            if ($response->status() === 401) {
+                $token = $auth->refreshAccessToken($token);
+                $response = $send($token);
+            }
 
             if (! $response->successful()) {
                 $this->error(
@@ -155,6 +162,24 @@ class RefreshCarbonMapperSources extends Command
 
             DB::transaction(function () use ($records) {
                 foreach ($records as $record) {
+                    $existing = CarbonMapperSourceMeasurement::where(
+                        'plume_id',
+                        $record['plume_id']
+                    )->first();
+
+                    if ($existing !== null) {
+                        foreach ([
+                            'emission_rate',
+                            'emission_uncertainty',
+                            'emission_unit',
+                        ] as $field) {
+                            if ($record[$field] === null
+                                && $existing->{$field} !== null) {
+                                $record[$field] = $existing->{$field};
+                            }
+                        }
+                    }
+
                     CarbonMapperSourceMeasurement::updateOrCreate(
                         ['plume_id' => $record['plume_id']],
                         $record

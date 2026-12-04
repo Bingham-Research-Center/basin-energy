@@ -5,9 +5,36 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use App\Models\CarbonMapperObservation;
 use App\Models\CarbonMapperPlumeOutline;
+use App\Services\CarbonMapperAuthService;
 use Illuminate\Support\Facades\Http;
 class ImportCarbonMapperPlumeOutlines extends Command
 {
+    public function __construct(
+        protected CarbonMapperAuthService $auth
+    ) {
+        parent::__construct();
+    }
+
+    protected function authenticatedGet(string $url)
+    {
+        $token = $this->auth->getAccessToken();
+
+        $send = function (string $accessToken) use ($url) {
+            return Http::withToken($accessToken)
+                ->acceptJson()
+                ->timeout(20)
+                ->get($url);
+        };
+
+        $response = $send($token);
+
+        if ($response->status() === 401) {
+            $token = $this->auth->refreshAccessToken($token);
+            $response = $send($token);
+        }
+
+        return $response;
+    }
     /**
      * The name and signature of the console command.
      *
@@ -80,23 +107,13 @@ return self::SUCCESS;
 }
 private function downloadPlumeOutline(string $observationId): ?array
 {
-    $token = config('services.carbon_mapper.token');
-
-    if (! is_string($token) || trim($token) === '') {
-        $this->error('Carbon Mapper API token is missing.');
-        return null;
-    }
-
     $collections = [
         'l3a-vis-ch4',
         'l3a-vis-ch4-mf-v002',
     ];
 
     foreach ($collections as $collection) {
-        $response = Http::withToken($token)
-            ->acceptJson()
-            ->timeout(20)
-            ->get(
+        $response = $this->authenticatedGet(
                 'https://api.carbonmapper.org/api/v1/stac/collections/'
                 . $collection
                 . '/items/'
@@ -136,10 +153,7 @@ $this->line(
             return null;
         }
 
-        $outlineResponse = Http::withToken($token)
-            ->acceptJson()
-            ->timeout(20)
-            ->get($assetUrl);
+        $outlineResponse = $this->authenticatedGet($assetUrl);
 
         if (! $outlineResponse->successful()) {
             return null;
