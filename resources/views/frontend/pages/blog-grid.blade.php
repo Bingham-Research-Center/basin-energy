@@ -17,42 +17,90 @@
 
 <section class="section blog-wrap">
     <div class="container">
-        <div class="columns is-multiline">
+        <!-- Blog Category Filters -->
+        <div class="blog-category-filters mb-5">
+            <a href="{{ route('frontend.pages.blog') }}"
+               class="blog-category-filter {{ !request()->filled('category') ? 'is-active' : '' }}">
+                All Articles
+            </a>
+
+            @foreach($categories as $category)
+                <a href="{{ route('frontend.pages.blog', ['category' => $category->slug]) }}"
+                   class="blog-category-filter {{ request('category') === $category->slug ? 'is-active' : '' }}">
+                    {{ $category->name }}
+                    <span class="blog-category-count">{{ $category->posts_count }}</span>
+                </a>
+            @endforeach
+        </div>
+
+        <!-- Latest Articles Heading -->
+<div class="blog-section-heading">
+    <h2>Latest Articles</h2>
+    <p>Explore the latest research, news, and updates from BasinEnergy.</p>
+</div>
+
+        <!-- Blog Article Cards -->
+        <div class="blog-articles">
             @forelse($posts as $post)
-                <div class="column is-6-desktop is-6-tablet">
-                    <div class="blog-item has-text-centered mb-3">
-                        <img src="{{ $post->featured_image ? asset('storage/' . $post->featured_image) : asset('frontend/images/blog/1.jpg') }}"
-                             alt="{{ $post->title }}"
-                             class="mb-4 rounded">
+                <article class="blog-modern-card">
 
-                        <span class="letter-spacing text-color text-sm is-uppercase">
-                            {{ $post->categories->first()->name ?? 'General' }}
-                        </span>
+                    <div class="blog-modern-card-image">
+                        <a href="{{ route('frontend.pages.blogSingle', $post->slug) }}">
+<img
+    src="{{ $post->featured_image ? asset('storage/' . $post->featured_image) : asset('frontend/images/blog/1.jpg') }}"
+    alt="{{ $post->title }}"
+    loading="lazy"
+    onerror="this.onerror=null; this.src='{{ asset('frontend/images/blog/1.jpg') }}';">
+                        </a>
+                    </div>
 
-                        <h3 class="mb-2">
-                            <a href="{{ route('frontend.pages.blogSingle', $post->slug) }}">{{ $post->title }}</a>
-                        </h3>
+                    <div class="blog-modern-card-content">
 
-                        <div class="blog-item-meta">
-                            <span class="is-uppercase text-sm mr-3 letter-spacing">
-                                by {{ $post->author_name ?? 'Admin' }}
+                        <div class="blog-modern-card-categories">
+                            @forelse($post->categories as $category)
+                                <span class="blog-modern-category-badge">
+                                    {{ $category->name }}
+                                </span>
+                            @empty
+                                <span class="blog-modern-category-badge">
+                                    General
+                                </span>
+                            @endforelse
+                        </div>
+
+                        <h2 class="blog-modern-card-title">
+                            <a href="{{ route('frontend.pages.blogSingle', $post->slug) }}">
+                                {{ $post->title }}
+                            </a>
+                        </h2>
+
+                        <div class="blog-modern-card-meta">
+                            <span>
+                                <i class="ti-user"></i>
+                                {{ $post->author_name ?? 'Admin' }}
                             </span>
-                            <span class="is-uppercase text-sm letter-spacing">
-                                <i class="ti-time mr-1"></i>
+
+                            <span>
+                                <i class="ti-calendar"></i>
                                 {{ optional($post->published_at)->format('F d, Y') }}
                             </span>
                         </div>
 
-                        <p class="mt-3 mb-4">{{ $post->excerpt }}</p>
+                        @if($post->excerpt)
+<p class="blog-modern-card-excerpt">{{ html_entity_decode(strip_tags($post->excerpt), ENT_QUOTES | ENT_HTML5, 'UTF-8') }}</p>
+                            </p>
+                        @endif
 
-                        <a href="{{ route('frontend.pages.blogSingle', $post->slug) }}" class="btn btn-main">
-                            Read More
+                        <a href="{{ route('frontend.pages.blogSingle', $post->slug) }}"
+                           class="btn btn-main blog-modern-read-more">
+                            Read Article &rarr;
                         </a>
+
                     </div>
-                </div>
+                </article>
             @empty
-                <div class="column is-12">
-                    <p class="has-text-centered">No blog posts found.</p>
+                <div class="has-text-centered">
+                    <p>No blog posts found.</p>
                 </div>
             @endforelse
         </div>

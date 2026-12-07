@@ -102,10 +102,19 @@ class PageController extends Controller
 
         $posts = $postsQuery->paginate(6)->withQueryString();
 
-        return view('frontend.pages.blog-grid', compact(
-            'hero',
-            'posts'
-        ));
+$categories = BlogCategory::withCount(['posts' => function ($query) {
+        $query->where('is_active', true)
+            ->whereNotNull('published_at');
+    }])
+    ->where('is_active', true)
+    ->orderBy('sort_order')
+    ->get();
+
+return view('frontend.pages.blog-grid', compact(
+    'hero',
+    'posts',
+    'categories'
+));
     }
 
     public function blogSingle($slug)
