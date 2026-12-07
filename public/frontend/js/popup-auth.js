@@ -131,6 +131,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function focusFirstInput(view) {
+    if (view === "login") return;
     let selector = "";
 
     if (view === "login") selector = '.form-box.login input[name="email"]';
