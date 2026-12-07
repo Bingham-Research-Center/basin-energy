@@ -231,9 +231,9 @@
 
                                 <div>
                                     <h6>@lang('Nearby emitters')</h6>
-                                    <p>
-                                        @lang('Smaller yellow or orange circles often represent lower-count nearby emission locations within the same basin or region.')
-                                    </p>
+<p>
+    @lang('Small circles represent individual gas emission observations. Purple circles indicate regular observations, while orange circles identify potential super-emitter candidates. Nearby observations may be grouped into numbered clusters when zoomed out.')
+</p>
                                 </div>
                             </div>
                               {{-- Carbon Mapper map legend --}}
@@ -259,6 +259,20 @@
             <p>Observation flagged as a potential super-emitter.</p>
         </div>
     </div>
+
+<div class="carbon-map-help-item">
+    <div style="width:24px;min-width:24px;display:flex;justify-content:center;">
+        <span style="width:17px;height:17px;border-radius:50%;background:#6f42c1;border:4px solid #00e5ff;"></span>
+    </div>
+    <div>
+        <h6>Selected observation</h6>
+        <p>
+            A bright cyan outline identifies the observation currently selected
+            on the map. The marker returns to its original appearance when
+            the popup closes.
+        </p>
+    </div>
+</div>
 
     <div class="carbon-map-help-item">
         <div style="width:24px;min-width:24px;display:flex;justify-content:center;">
@@ -360,6 +374,14 @@
     aria-live="polite"
     aria-atomic="true"
 ></span>
+<div
+    id="carbonMapperDataFreshness"
+    class="small text-muted mt-2 mb-2 w-100"
+    role="status"
+    aria-live="polite"
+>
+    Observation Data Last Changed: Checking...
+</div>
     </div>
 
     {{-- Search for a Carbon Mapper site or observation --}}

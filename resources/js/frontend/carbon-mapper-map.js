@@ -411,6 +411,54 @@ let displayedObservations = [];
 // Store Leaflet markers by their Carbon Mapper observation ID.
 const observationMarkers = new Map();
 
+// Track the currently highlighted observation.
+let highlightedObservation = null;
+
+// Highlight the selected observation while preserving its original color.
+function highlightObservation(marker) {
+
+// Restore the previously highlighted marker.
+if (highlightedObservation && highlightedObservation !== marker) {
+    clearObservationHighlight(highlightedObservation);
+}
+
+    // Store the marker's original appearance before highlighting.
+    if (!marker._originalObservationStyle) {
+        marker._originalObservationStyle = {
+            color: marker.options.color,
+            weight: marker.options.weight,
+            radius: marker.options.radius
+        };
+    }
+
+    marker.setStyle({
+        color: '#00e5ff',
+        weight: 4
+    });
+
+    marker.setRadius(marker._originalObservationStyle.radius + 3);
+
+    highlightedObservation = marker;
+}
+
+// Remove highlighting and restore the marker's original appearance.
+function clearObservationHighlight(marker) {
+    if (!marker || !marker._originalObservationStyle) {
+        return;
+    }
+
+    marker.setStyle({
+        color: marker._originalObservationStyle.color,
+        weight: marker._originalObservationStyle.weight
+    });
+
+    marker.setRadius(marker._originalObservationStyle.radius);
+
+    if (highlightedObservation === marker) {
+        highlightedObservation = null;
+    }
+}
+
 // Calculate the distance in kilometers between two geographic points.
 // Uses the Haversine formula.
 function calculateDistanceKm(lat1, lon1, lat2, lon2) {
@@ -910,8 +958,8 @@ function updateStatistics(detections) {
     // Draw the observations returned by the server.
     function renderDetections(detections) {
     updateStatistics(detections);
-
     clearObservationPlume();
+    highlightedObservation = null;    
     detectionLayer.clearLayers();
     observationMarkers.clear();
 
@@ -966,7 +1014,8 @@ marker.on('popupopen', function () {
     popup.update();
 });
 marker.on('popupopen', function () {
-    showObservationPlume(point);
+ highlightObservation(marker);   
+ showObservationPlume(point);
 
     const popupElement = marker.getPopup().getElement();
     const copyButton = popupElement?.querySelector(
@@ -999,6 +1048,7 @@ marker.on('popupopen', function () {
 });
 
 marker.on('popupclose', function () {
+    clearObservationHighlight(marker);
     clearObservationPlume();
 });
 
@@ -1019,6 +1069,51 @@ detectionLayer.addLayer(marker);
             `Carbon Mapper: Displaying ${detections.length} observations.`
         );
     }
+
+// Display when the local Carbon Mapper observation data last changed.
+function updateDataFreshness(response) {
+    const freshnessElement = document.getElementById(
+        'carbonMapperDataFreshness'
+    );
+
+    if (!freshnessElement) {
+        return;
+    }
+
+    const timestamp = response.headers.get(
+        'X-Carbon-Mapper-Data-Updated-At'
+    );
+
+    if (!timestamp) {
+        freshnessElement.textContent =
+            'Observation Data Last Changed: Not available';
+        return;
+    }
+
+    // Laravel database timestamps are typically UTC.
+    const normalizedTimestamp = timestamp.includes('T')
+        ? timestamp
+        : timestamp.replace(' ', 'T') + 'Z';
+
+    const date = new Date(normalizedTimestamp);
+
+    if (Number.isNaN(date.getTime())) {
+        freshnessElement.textContent =
+            'Observation Data Last Changed: Not available';
+        return;
+    }
+
+    freshnessElement.textContent =
+        'Observation Data Last Changed: ' +
+        date.toLocaleString(undefined, {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZoneName: 'short'
+        });
+}
 
     // Load observations using the selected filters.
     async function loadDetections(useFilters = true) {
@@ -1072,6 +1167,8 @@ detectionLayer.addLayer(marker);
             if (!Array.isArray(detections)) {
                 throw new Error('The server returned an unexpected response.');
             }
+
+            updateDataFreshness(response);
 
             renderDetections(detections);
 
@@ -1152,6 +1249,8 @@ if (detections.length === 0) {
         if (!Array.isArray(initialDetections)) {
             throw new Error('The server returned an unexpected response.');
         }
+
+        updateDataFreshness(initialResponse);
 
         // Build the dropdown from detection types in the available data.
         if (typeInput) {
