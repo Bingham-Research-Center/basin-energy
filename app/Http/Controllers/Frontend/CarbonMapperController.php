@@ -338,7 +338,17 @@ $manualSourceUnit = $properties['source_emission_unit'] ?? null;
         });
     }
 
-    return response()->json($results->values());
+     // Find the most recent change to an observation in the basin.
+     $lastDataChange = $this->basinQuery($bounds)->max('updated_at');
+
+     // Preserve the existing JSON array and provide freshness metadata
+     // through an HTTP response header.
+     return response()
+         ->json($results->values())
+         ->header(
+              'X-Carbon-Mapper-Data-Updated-At',
+               $lastDataChange ?? ''
+              );
 }
 
     /**
