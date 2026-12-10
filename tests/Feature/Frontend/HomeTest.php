@@ -12,6 +12,10 @@ class HomeTest extends TestCase
     /** @test */
     public function the_home_page_exists()
     {
-        $this->get('/')->assertOk();
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('mailto:support@basinenergy.info')
+            ->assertSee('support@basinenergy.info')
+            ->assertDontSee('support@gmail.com');
     }
 }
