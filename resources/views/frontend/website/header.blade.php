@@ -5,7 +5,7 @@
 				<div class="column is-9">
 					<div class="header-top-info">
 						<!-- <a href="tel:+23-345-67890"><i class="fa fa-phone mr-2"></i><span>+23-345-67890</span></a> -->
-						<a href="mailto:support@gmail.com" ><i class="fa fa-envelope mr-2"></i><span>support@gmail.com</span></a>
+						<a href="mailto:support@basinenergy.info" ><i class="fa fa-envelope mr-2"></i><span>support@basinenergy.info</span></a>
 						<a href="basinenergy.info"><i class="fa fa-globe mr-2"></i>BasinEnergy.info</a>
 					</div>
 				</div>
