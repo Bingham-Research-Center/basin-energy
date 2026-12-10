@@ -669,6 +669,12 @@ function updateExportData(detections) {
 
     // Build a popup for an individual observation.
     function createObservationPopup(point) {
+        const observationNumber =
+            point.observation_number !== null &&
+            point.observation_number !== undefined
+                ? String(point.observation_number).padStart(4, '0')
+                : 'Not available';
+
         const observedDate = formatDate(point.observed_at);
         const publishedDate = formatDate(
             point.published_at,
@@ -726,14 +732,20 @@ if (
 
             if (Number.isFinite(rate)) {
                 emissionInformation =
-                    `<br><strong>Emission rate:</strong> ` +
+                    `<br><strong>Observation emission rate:</strong> ` +
                     `${escapePopupText(rate.toLocaleString())} ` +
                     `${escapePopupText(point.emission_unit)}`;
             }
         }
 
-if (!emissionInformation && !sourceEmissionInformation) {
-    emissionInformation = '<br><strong>Emission rate:</strong> Not available';
+if (!emissionInformation) {
+    emissionInformation =
+        '<br><strong>Observation emission rate:</strong> Not available';
+}
+
+if (!sourceEmissionInformation) {
+    sourceEmissionInformation =
+        '<br><strong>Source emission rate:</strong> Not available';
 }
         // Display official Carbon Mapper source statistics.
         const formatSourceCount = (value) => {
@@ -793,8 +805,12 @@ if (!emissionInformation && !sourceEmissionInformation) {
         }
         return `
                 <div class="carbon-mapper-popup">
-                <strong role="heading" aria-level="3">Carbon Mapper Observation</strong>
+                <strong role="heading" aria-level="3">
+                    Carbon Mapper Observation #${escapePopupText(observationNumber)}
+                </strong>
                 <hr style="margin: 6px 0;">
+                <div class="mt-2"><strong>Observation Details</strong></div>
+                <hr style="margin: 4px 0;">
                 <strong>Gas:</strong> ${gas}<br>
                 <strong>Observed:</strong> ${escapePopupText(observedDate)}<br>
                 <strong>Published:</strong> ${escapePopupText(publishedDate)}<br>
@@ -802,9 +818,20 @@ if (!emissionInformation && !sourceEmissionInformation) {
                 <strong>Sector:</strong> ${sector}<br>
                 <strong>Classification:</strong>
                 ${escapePopupText(superEmitterStatus)}
+                <div class="mt-2"><strong>Emission Information</strong></div>
+                <hr style="margin: 4px 0;">
                 ${emissionInformation}
                 ${sourceEmissionInformation}
-                ${sourceStatistics}
+                <div class="mt-2"><strong>Source Statistics</strong></div>
+                <hr style="margin: 4px 0;">
+                ${sourceStatistics || '<br>Not available'}
+                <div class="mt-3">
+                    <button type="button"
+                        class="btn btn-sm btn-outline-primary carbon-mapper-copy-link"
+                        data-observation-number="${escapePopupText(observationNumber)}">
+                        Copy Observation Link
+                    </button>
+                </div>
                 ${point.gas === 'CH4' && point.observation_id
     ? '<div class="carbon-mapper-plume-status small mt-2" role="status" aria-live="polite"></div>'
     : ''}
@@ -940,6 +967,35 @@ marker.on('popupopen', function () {
 });
 marker.on('popupopen', function () {
     showObservationPlume(point);
+
+    const popupElement = marker.getPopup().getElement();
+    const copyButton = popupElement?.querySelector(
+        '.carbon-mapper-copy-link'
+    );
+
+    if (!copyButton) {
+        return;
+    }
+
+    copyButton.addEventListener('click', async function () {
+        const observationId = point.observation_id;
+
+        if (!observationId) {
+            copyButton.textContent = 'Link unavailable';
+            return;
+        }
+
+        const url = new URL(window.location.pathname, window.location.origin);
+        url.searchParams.set('observation', String(observationId));
+
+        try {
+            await navigator.clipboard.writeText(url.toString());
+            copyButton.textContent = 'Link Copied!';
+        } catch (error) {
+            console.error('Unable to copy observation link:', error);
+            copyButton.textContent = 'Unable to copy link';
+        }
+    });
 });
 
 marker.on('popupclose', function () {
@@ -1118,6 +1174,39 @@ if (detections.length === 0) {
         }
 
         renderDetections(initialDetections);
+
+        // Open an observation automatically when arriving through a shared link.
+        const sharedObservationNumber = new URLSearchParams(
+            window.location.search
+        ).get('observation');
+
+        if (sharedObservationNumber !== null) {
+            const matchingObservation = initialDetections.find(
+                point => String(point.observation_id) ===
+                    sharedObservationNumber
+            );
+
+            if (matchingObservation && matchingObservation.observation_id) {
+                const marker = observationMarkers.get(
+                    String(matchingObservation.observation_id)
+                );
+
+                if (marker) {
+                    if (map.getZoom() < 8) {
+                        map.setZoom(8);
+                    }
+
+                    if (!map.hasLayer(detectionLayer)) {
+                        map.addLayer(detectionLayer);
+                    }
+
+                    detectionLayer.zoomToShowLayer(marker, function () {
+                        map.panTo(marker.getLatLng());
+                        marker.openPopup();
+                    });
+                }
+            }
+        }
 
         if (initialDetections.length === 0) {
     setStatus(

@@ -8,25 +8,36 @@ class CarbonMapperStacService
 {
     protected string $baseUrl = 'https://api.carbonmapper.org/api/v1/stac';
 
-    protected string $token;
-
-    public function __construct()
-    {
-        $this->token = config('services.carbon_mapper.token');
+    public function __construct(
+        protected CarbonMapperAuthService $auth
+    ) {
     }
 
     public function search(array $payload): array
     {
-        $response = Http::withHeaders([
-            'Authorization' => 'Bearer ' . $this->token,
-            'Accept' => 'application/geo+json',
-            'Content-Type' => 'application/json',
-        ])->post($this->baseUrl . '/search', $payload);
+        $token = $this->auth->getAccessToken();
+
+        $send = function (string $accessToken) use ($payload) {
+            return Http::withToken($accessToken)
+                ->withHeaders([
+                    'Accept' => 'application/geo+json',
+                    'Content-Type' => 'application/json',
+                ])
+                ->timeout(30)
+                ->post($this->baseUrl . '/search', $payload);
+        };
+
+        $response = $send($token);
+
+        if ($response->status() === 401) {
+            $token = $this->auth->refreshAccessToken($token);
+            $response = $send($token);
+        }
 
         if (! $response->successful()) {
             throw new \RuntimeException(
-                'Carbon Mapper STAC error (' . $response->status() . '): ' .
-                substr($response->body(), 0, 500)
+                'Carbon Mapper STAC error (HTTP ' .
+                $response->status() . ').'
             );
         }
 
@@ -52,24 +63,34 @@ class CarbonMapperStacService
             );
         }
 
-        $request = Http::withHeaders([
-            'Authorization' => 'Bearer ' . $this->token,
-            'Accept' => 'application/geo+json',
-            'Content-Type' => 'application/json',
-        ]);
-
         $options = [];
 
         if ($method === 'POST') {
             $options['json'] = $link['body'] ?? [];
         }
 
-        $response = $request->send($method, $url, $options);
+        $send = function (string $accessToken) use ($method, $url, $options) {
+            return Http::withToken($accessToken)
+                ->withHeaders([
+                    'Accept' => 'application/geo+json',
+                    'Content-Type' => 'application/json',
+                ])
+                ->timeout(30)
+                ->send($method, $url, $options);
+        };
+
+        $token = $this->auth->getAccessToken();
+        $response = $send($token);
+
+        if ($response->status() === 401) {
+            $token = $this->auth->refreshAccessToken($token);
+            $response = $send($token);
+        }
 
         if (! $response->successful()) {
             throw new \RuntimeException(
-                'Carbon Mapper pagination error (' . $response->status() . '): ' .
-                substr($response->body(), 0, 500)
+                'Carbon Mapper pagination error (HTTP ' .
+                $response->status() . ').'
             );
         }
 
