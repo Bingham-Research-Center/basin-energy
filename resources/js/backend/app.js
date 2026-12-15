@@ -10,7 +10,6 @@
 // // Boilerplate
 // require('../plugins');
 
-import 'alpinejs';
 import '../bootstrap';
 
 window.$ = window.jQuery = require('jquery');
