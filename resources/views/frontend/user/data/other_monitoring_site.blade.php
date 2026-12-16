@@ -180,7 +180,7 @@
 
 @push('after-styles')
 <link rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+      href="{{ mix("css/maps.css") }}">
 @endpush
 
 @push('after-scripts')
