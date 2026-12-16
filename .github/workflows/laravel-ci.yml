@@ -136,7 +136,8 @@ jobs:
           grep -q 'adminOzoneTrend' public/js/backend.js
           grep -q 'adminWeatherSummary' public/js/backend.js
           grep -q 'markerClusterGroup' public/js/research-data.js
-          grep -q 'leaflet-container' public/css/backend.css
+          test -s public/css/maps.css
+          grep -q 'leaflet-container' public/css/maps.css
 
       - name: Verify full-width dashboard visualization CSS
         run: |
