@@ -9,7 +9,7 @@
 @section('title', __('Realtime Ozone'))
 
 @push('after-styles')
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="{{ mix("css/maps.css") }}">
 @endpush
 
 @section('content')

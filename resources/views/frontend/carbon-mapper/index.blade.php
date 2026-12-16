@@ -8,7 +8,7 @@
 @section('title', __('Methane Emissions'))
 
 @push('after-styles')
-    {{-- Leaflet and MarkerCluster styles are bundled in the dashboard CSS. --}}
+    <link href="{{ mix('css/maps.css') }}" rel="stylesheet">
 
     <style>
         /* Carbon Mapper page styling */
