@@ -14,8 +14,12 @@ class HomeTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('mailto:support@basinenergy.info')
-            ->assertSee('support@basinenergy.info')
+            ->assertSee('href="mailto:support@basinenergy.info"', false)
+            ->assertSee('<span>support@basinenergy.info</span>', false)
+            ->assertSee(
+                'href="'.route('frontend.index').'"><i class="fa fa-globe mr-2"></i>BasinEnergy.info</a>',
+                false
+            )
             ->assertDontSee('support@gmail.com');
     }
 }
