@@ -1008,3 +1008,25 @@ body.c-dark-theme {
         grid-template-columns: repeat(2, minmax(120px, 1fr));
     }
 }
+
+/* Light-mode dashboard contrast and readability */
+body:not(.c-dark-theme) {
+    .dashboard-stat-card:not(.dashboard-stat-bg-primary):not(.dashboard-stat-bg-info):not(.dashboard-stat-bg-warning):not(.dashboard-stat-bg-danger) {
+        color: #111827;
+    }
+
+    .dashboard-chart-shell {
+        background: #f8fafc;
+    }
+
+    .dashboard-chart-subtitle,
+    .dashboard-muted,
+    .dashboard-chart-help {
+        color: #4b5563;
+    }
+
+    .dashboard-control-panel {
+        background: #f8fafc;
+        border-color: #d1d5db;
+    }
+}
