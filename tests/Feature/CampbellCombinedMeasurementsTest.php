@@ -8,6 +8,18 @@ use Tests\TestCase;
 
 class CampbellCombinedMeasurementsTest extends TestCase
 {
+
+    public function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.campbell_sites.horsepool.url' => 'https://horsepool.example.test/',
+            'services.campbell_sites.roosevelt.url' => 'https://roosevelt.example.test/',
+        ]);
+    }
+
+
     private function endpoint(string $site = 'horsepool'): string
     {
         return route('frontend.user.data.realtime.logger.combined.json', [
