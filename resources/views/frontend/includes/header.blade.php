@@ -32,7 +32,9 @@
         @endif
     </ul>
 
-    <ul class="c-header-nav ml-auto mr-4">
+@include('frontend.includes.dashboard-search')
+
+<ul class="c-header-nav ml-auto mr-4">
     
     @include('includes.partials.dashboard-theme-switcher')
     

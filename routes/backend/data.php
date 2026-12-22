@@ -130,6 +130,8 @@ Route::prefix('data')->as('data.')->group(function () {
             ->name('logger.json');
         Route::get('logger/{site}/history/json', [DataController::class, 'campbellLoggerHistoryJson'])
             ->name('logger.history.json');
+        Route::get('logger/{site}/combined/json', [DataController::class, 'campbellLoggerCombinedJson'])
+            ->name('logger.combined.json');
 
         Route::get('other/{site}', [DataController::class, 'otherMonitoringSite'])
             ->name('other')

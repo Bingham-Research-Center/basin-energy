@@ -160,6 +160,9 @@ Route::get('realtime/pandora/json', [DataController::class, 'realtimePandoraJson
         Route::get('realtime/logger/{site}/history/json', [DataController::class, 'campbellLoggerHistoryJson'])
             ->name('realtime.logger.history.json');
 
+        Route::get('realtime/logger/{site}/combined/json', [DataController::class, 'campbellLoggerCombinedJson'])
+            ->name('realtime.logger.combined.json');
+
         /* Backward-compatible old Horsepool URL */
         Route::get('realtime/horsepool', function () {
             return redirect()->route('frontend.user.data.realtime.logger', ['site' => 'horsepool']);

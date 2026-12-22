@@ -770,6 +770,86 @@ foreach ($pandoraService->observationsFromFile($filename) as $row) {
         }
     }
 
+    public function campbellLoggerCombinedJson(string $site)
+    {
+        $siteConfig = $this->campbellSiteConfig($site);
+
+        if (empty($siteConfig['url'])) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Logger URL is not configured.',
+            ], 422);
+        }
+
+        $cacheKey = "campbell_logger_combined_{$site}";
+        $failureKey = "campbell_logger_combined_failure_{$site}";
+
+        if (Cache::get($failureKey)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Station temporarily unavailable.',
+            ], 502);
+        }
+
+        try {
+            $result = Cache::remember(
+                $cacheKey,
+                now()->addMinutes(2),
+                function () use ($siteConfig) {
+                    $query = $siteConfig['query'] ?? [];
+                    $query['mode'] = 'most-recent';
+                    $query['p1'] = 24;
+
+                    $response = Http::timeout($siteConfig['timeout'] ?? 20)
+                        ->connectTimeout(6)
+                        ->get($siteConfig['url'], $query);
+
+                    if (! $response->ok()) {
+                        throw new \RuntimeException(
+                            'Logger returned HTTP '.$response->status()
+                        );
+                    }
+
+                    try {
+                        return $this->parseCampbellCombinedResponse(
+                            $response->body()
+                        );
+                    } catch (\RuntimeException $e) {
+                        return ['fallback' => true];
+                    }
+                }
+            );
+
+            if (! empty($result['fallback'])) {
+                return response()->json([
+                    'ok' => false,
+                    'fallback' => true,
+                    'message' => 'Combined response format unsupported.',
+                ], 422);
+            }
+
+            return response()->json([
+                'ok' => true,
+                'site' => $site,
+                'station' => $siteConfig['name'] ?? Str::headline($site),
+                'unit' => 'ppb',
+                'record' => $result['record'],
+                'data' => $result['data'],
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+
+            Cache::put($failureKey, true, now()->addSeconds(60));
+
+            return response()->json([
+                'ok' => false,
+                'message' => 'Unable to retrieve station measurements.',
+            ], 502);
+        }
+    }
+
+
     public function campbellLoggerHistoryJson(string $site)
     {
         $siteConfig = $this->campbellSiteConfig($site);
@@ -926,6 +1006,91 @@ foreach ($pandoraService->observationsFromFile($filename) as $row) {
 
         abort(404, 'Unknown Campbell logger site.');
     }
+
+    private function parseCampbellCombinedResponse(string $body): array
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+
+        try {
+            if (trim($body) === '' || ! $dom->loadHTML($body)) {
+                throw new \RuntimeException('Unable to parse logger response.');
+            }
+
+            $xpath = new \DOMXPath($dom);
+            $headers = [];
+
+            foreach ($xpath->query('//table//tr[1]/th') as $th) {
+                $headers[] = trim($th->textContent);
+            }
+
+            $ozoneField = in_array('O3_ppb_1h', $headers, true)
+                ? 'O3_ppb_1h'
+                : 'O3_Hr';
+
+            if (! in_array('TimeStamp', $headers, true) ||
+                ! in_array($ozoneField, $headers, true)) {
+                throw new \RuntimeException('Required measurement columns missing.');
+            }
+
+            $records = [];
+
+            foreach ($xpath->query('//table//tr[position()>1]') as $row) {
+                $cells = $xpath->query('./td', $row);
+
+                if ($cells->length !== count($headers)) {
+                    continue;
+                }
+
+                $record = [];
+
+                foreach ($headers as $index => $header) {
+                    $record[$header] = $this->normalizeCampbellValue(
+                        $cells->item($index)->textContent
+                    );
+                }
+
+                if (empty($record['TimeStamp'])) {
+                    continue;
+                }
+
+                $records[] = $record;
+            }
+
+            if (empty($records)) {
+                throw new \RuntimeException('No valid station records found.');
+            }
+
+            usort($records, fn ($a, $b) =>
+                strcmp($a['TimeStamp'], $b['TimeStamp'])
+            );
+
+            $latest = $records[count($records) - 1];
+            $points = [];
+
+            foreach ($records as $record) {
+                $value = $record[$ozoneField] ?? null;
+
+                if (! is_numeric($value)) {
+                    continue;
+                }
+
+                $points[] = [
+                    'x' => $record['TimeStamp'],
+                    'y' => (float) $value,
+                ];
+            }
+
+            return [
+                'record' => $latest,
+                'data' => $points,
+            ];
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+    }
+
 
     private function parseCampbellLoggerResponse(string $body): array
     {
