@@ -19,6 +19,7 @@
     data-json-url="{{ route($dataRoutePrefix.'realtime.ozone.json') }}"
     data-logger-json-template="{{ route($dataRoutePrefix.'realtime.logger.json', ['site' => '__STATION__']) }}"
     data-logger-history-template="{{ route($dataRoutePrefix.'realtime.logger.history.json', ['site' => '__STATION__']) }}"
+    data-logger-combined-template="{{ route($dataRoutePrefix.'realtime.logger.combined.json', ['site' => '__STATION__']) }}"
 >
     <div class="card dashboard-chart-card dashboard-fill-card mb-4">
         <div class="card-header">
@@ -482,39 +483,83 @@
         });
     }
 
-    async function loadCampbellHistory() {
-        const sites = [
-            'seven-sisters',
-            'horsepool',
-            'castle-peak',
-            'roosevelt'
-        ];
+    const campbellCombinedRequests = new Map();
 
-        await Promise.all(sites.map(async site => {
-            try {
-                const response = await fetch(
-                    root.dataset.loggerHistoryTemplate.replace('__STATION__', encodeURIComponent(site)),
-                    { headers: { 'Accept': 'application/json' } }
-                );
+    function loadCampbellCombined(site) {
+        if (!campbellCombinedRequests.has(site)) {
+            const request = fetch(
+                root.dataset.loggerCombinedTemplate.replace(
+                    '__STATION__',
+                    encodeURIComponent(site)
+                ),
+                { headers: { 'Accept': 'application/json' } }
+            ).then(async response => {
+                const json = await response.json();
 
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
+                if (json.fallback === true) {
+                    return json;
                 }
 
-                const json = await response.json();
+                if (!response.ok || !json.ok) {
+                    throw new Error('Station measurements unavailable');
+                }
+
+                return json;
+            });
+
+            campbellCombinedRequests.set(site, request);
+        }
+
+        return campbellCombinedRequests.get(site);
+    }
+
+
+    let campbellHistoryRequestId = 0;
+
+    async function loadCampbellHistory() {
+        const requestId = ++campbellHistoryRequestId;
+
+        await Promise.all(campbellSites.map(async site => {
+            try {
+                let json = await loadCampbellCombined(site);
+
+                if (json.fallback === true) {
+                    const response = await fetch(
+                        root.dataset.loggerHistoryTemplate.replace(
+                            '__STATION__',
+                            encodeURIComponent(site)
+                        ),
+                        { headers: { 'Accept': 'application/json' } }
+                    );
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+
+                    json = await response.json();
+                }
 
                 if (!json.ok) {
                     throw new Error('Historical measurements unavailable');
                 }
 
+                if (requestId !== campbellHistoryRequestId) {
+                    return;
+                }
+
                 campbellHistory[site] = json.data || [];
+
             } catch (error) {
+                if (requestId !== campbellHistoryRequestId) {
+                    return;
+                }
+
                 console.error(`Campbell history ${site}:`, error);
                 campbellHistory[site] = [];
             }
-        }));
 
-        renderTrend();
+            renderTrend();
+        }));
     }
 
     function renderBars(rows) {
@@ -655,21 +700,18 @@
     }
 
     async function loadOzone() {
-        status.textContent = 'Loading...';
-        refreshBtn.disabled = true;
-
         try {
-            const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const response = await fetch(url, {
+                headers: { 'Accept': 'application/json' }
+            });
+
             if (!response.ok) throw new Error('Request failed');
 
             const json = await response.json();
             renderAll(json);
-            // Campbell station availability is displayed after its measurements load.
+
         } catch (error) {
-            console.error(error);
-            status.textContent = 'Unable to load ozone data.';
-        } finally {
-            refreshBtn.disabled = false;
+            console.error('Synoptic ozone data:', error);
         }
     }
 
@@ -726,9 +768,9 @@
 
             if (!record) {
                 marker.setStyle({ fillColor: '#6b7280' });
-                marker.bindPopup(
-                    `<strong>${safe(name)}</strong><br>Measurements unavailable`
-                );
+           marker.bindPopup(
+    `<strong>${safe(name)}</strong><br>${campbellAvailabilityMessage(site)}`
+);
                 return;
             }
 
@@ -759,6 +801,14 @@
     }
 
     const campbellWeather = {};
+    const pendingCampbellSites = new Set();
+    let campbellStationRequestId = 0;
+
+    function campbellAvailabilityMessage(site) {
+        return pendingCampbellSites.has(site)
+            ? 'Loading measurements...'
+            : 'Measurements unavailable';
+    }
 
     const campbellNames = {
         'seven-sisters': 'Seven Sisters',
@@ -788,7 +838,7 @@
             if (!record) {
                 return `<tr>
                     <td><strong>${campbellNames[site]}</strong></td>
-                    <td colspan="5">Measurements unavailable</td>
+<td colspan="5">${campbellAvailabilityMessage(site)}</td>
                 </tr>`;
             }
 
@@ -896,7 +946,9 @@
                     <td>—</td>
                     <td>—</td>
                     <td>—</td>
-                    <td><span class="badge badge-secondary">Unavailable</span></td>
+<td><span class="badge ${pendingCampbellSites.has(site) ? 'badge-info' : 'badge-secondary'}">
+    ${pendingCampbellSites.has(site) ? 'Loading...' : 'Unavailable'}
+</span></td>
                 </tr>`;
             }
 
@@ -928,7 +980,52 @@
     }
 
     async function loadCampbellStations() {
+        const requestId = ++campbellStationRequestId;
+
         Object.keys(campbellWeather).forEach(key => delete campbellWeather[key]);
+
+        pendingCampbellSites.clear();
+        campbellSites.forEach(site => pendingCampbellSites.add(site));
+
+        function renderStationProgress() {
+            renderAtmosphericConditions();
+            updateMonitoringMap();
+            renderCampbellSummary();
+            renderCampbellStatus();
+            renderCampbellRankings();
+
+            const reporting = campbellSites.filter(site => {
+                const record = campbellWeather[site];
+                if (!record) return false;
+
+                const raw = site === 'roosevelt'
+                    ? record.O3_Hr
+                    : record.O3_ppb_1h;
+
+                return raw !== null &&
+                    raw !== undefined &&
+                    raw !== '' &&
+                    Number.isFinite(Number(raw));
+            }).length;
+
+            const completed = campbellSites.length - pendingCampbellSites.size;
+
+            status.textContent = pendingCampbellSites.size
+                ? `Loading stations (${completed}/${campbellSites.length}) | ${reporting} reporting`
+                : `${reporting} Campbell monitoring station(s) reporting | Updated ${new Date().toLocaleString()}`;
+        }
+
+        campbellSites.forEach(site => {
+            document.getElementById(`campbell-${site}-ozone`).innerHTML =
+                '-- <span class="dashboard-stat-unit">ppb</span>';
+
+            document.getElementById(`campbell-${site}-8h`).textContent = '--';
+
+            document.getElementById(`campbell-${site}-status`).textContent =
+                'Loading measurements...';
+        });
+
+        renderStationProgress();
 
         await Promise.all(campbellSites.map(async site => {
             const ozoneEl = document.getElementById(`campbell-${site}-ozone`);
@@ -936,15 +1033,29 @@
             const statusEl = document.getElementById(`campbell-${site}-status`);
 
             try {
-                const response = await fetch(
-                    root.dataset.loggerJsonTemplate.replace('__STATION__', encodeURIComponent(site)),
-                    { headers: { 'Accept': 'application/json' } }
-                );
+                let json = await loadCampbellCombined(site);
 
-                if (!response.ok) throw new Error('Station request failed');
+                if (json.fallback === true) {
+                    const response = await fetch(
+                        root.dataset.loggerJsonTemplate.replace(
+                            '__STATION__',
+                            encodeURIComponent(site)
+                        ),
+                        { headers: { 'Accept': 'application/json' } }
+                    );
 
-                const json = await response.json();
-                if (!json.ok || !json.record) throw new Error('No station measurements');
+                    if (!response.ok) {
+                        throw new Error('Station request failed');
+                    }
+
+                    json = await response.json();
+                }
+
+                if (!json.ok || !json.record) {
+                    throw new Error('No station measurements');
+                }
+
+                if (requestId !== campbellStationRequestId) return;
 
                 const record = json.record;
                 campbellWeather[site] = record;
@@ -968,43 +1079,41 @@
                     : 'Observation time unavailable';
 
             } catch (error) {
+                if (requestId !== campbellStationRequestId) return;
+
                 console.error(`Campbell station ${site}:`, error);
+
+                delete campbellWeather[site];
+
                 ozoneEl.innerHTML = '-- <span class="dashboard-stat-unit">ppb</span>';
                 eightHourEl.textContent = '--';
                 statusEl.textContent = 'Measurements unavailable';
             }
+
+            if (requestId !== campbellStationRequestId) return;
+
+            pendingCampbellSites.delete(site);
+            renderStationProgress();
         }));
-
-        renderAtmosphericConditions();
-        updateMonitoringMap();
-        renderCampbellSummary();
-        renderCampbellStatus();
-        renderCampbellRankings();
-
-        const reporting = campbellSites.filter(site => {
-            const record = campbellWeather[site];
-            if (!record) return false;
-
-            const raw = site === 'roosevelt'
-                ? record.O3_Hr
-                : record.O3_ppb_1h;
-
-            return raw !== null &&
-                raw !== undefined &&
-                raw !== '' &&
-                Number.isFinite(Number(raw));
-        }).length;
-
-        status.textContent =
-            `${reporting} Campbell monitoring station(s) reporting | Updated ${new Date().toLocaleString()}`;
     }
 
-    refreshBtn.addEventListener('click', () => {
-        loadOzone();
-        loadCampbellStations();
-        loadCampbellHistory();
-    });
+    async function refreshDashboard() {
+        refreshBtn.disabled = true;
+        campbellCombinedRequests.clear();
+        campbellCombinedRequests.clear();
 
+        try {
+            await Promise.allSettled([
+                loadOzone(),
+                loadCampbellStations(),
+                loadCampbellHistory()
+            ]);
+        } finally {
+            refreshBtn.disabled = false;
+        }
+    }
+
+    refreshBtn.addEventListener('click', refreshDashboard);
     window.addEventListener('brc:theme-changed', () => {
         if (latestJson) {
             destroyCharts();
@@ -1015,9 +1124,7 @@
     });
 
     initializeMonitoringMap();
-    loadOzone();
-    loadCampbellStations();
-    loadCampbellHistory();
+    refreshDashboard();
 })();
 </script>
 @endpush
