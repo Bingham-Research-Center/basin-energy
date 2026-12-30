@@ -637,7 +637,7 @@ if (qualityElement) {
 
     if (chartStatusElement) {
         chartStatusElement.textContent =
-            'Unable to load NO₂ observations for the selected dates.';
+            'Unable to load NO₂ observations for the selected dates. Try applying the filters again.';;
     }
 
     const statusElement = document.getElementById('pandoraDataStatus');
