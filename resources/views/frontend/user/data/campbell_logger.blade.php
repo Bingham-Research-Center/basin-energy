@@ -156,8 +156,9 @@
         return null;
     }
 
-    let historyChart = null;
-    let latestHistory = [];
+let historyChart = null;
+let latestHistory = [];
+let historyLoadFailed = false;
 
     function renderOzoneStatistics(points) {
         const container = document.getElementById('campbellOzoneStatistics');
@@ -248,14 +249,18 @@
 
         if (!data.length) {
             canvas.style.display = 'none';
-            message.textContent = 'Historical ozone measurements are unavailable.';
+            message.textContent = historyLoadFailed
+                ? 'Unable to load historical ozone measurements. Select Refresh data to try again.'
+                : 'No historical ozone measurements are currently available.';
             return;
         }
 
         canvas.style.display = 'block';
-        message.textContent = data.length === 1
-            ? 'Only one historical observation is currently available.'
-            : '';
+        message.textContent = historyLoadFailed
+            ? 'Unable to refresh ozone history. Showing previously loaded measurements.'
+            : data.length === 1
+                ? 'Only one historical observation is currently available.'
+                : '';
 
         const dark = isDarkTheme();
 
@@ -327,14 +332,19 @@
             if (!response.ok) throw new Error('History request failed');
 
             const json = await response.json();
-            latestHistory = json.data || [];
 
-            if (!json.ok) throw new Error('History unavailable');
+            if (!json.ok || !Array.isArray(json.data)) {
+                throw new Error('History unavailable');
+            }
 
-            renderHistoryChart(json.data || []);
+            latestHistory = json.data;
+            historyLoadFailed = false;
+
+            renderHistoryChart(latestHistory);
         } catch (error) {
             console.error(error);
-            renderHistoryChart([]);
+            historyLoadFailed = true;
+            renderHistoryChart(latestHistory);
         }
     }
 
@@ -681,18 +691,34 @@
         refreshBtn.disabled = true;
 
         try {
-            const response = await fetch(url, { headers: { 'Accept': 'application/json' }});
+            const response = await fetch(url, {
+                headers: { 'Accept': 'application/json' }
+            });
+
             if (!response.ok) throw new Error('Request failed');
 
             const json = await response.json();
-            render(json.record || {}, json.meta || {});
-            status.textContent = `Observed: ${formatObservationTime(json.record?.TimeStamp)}`;
+
+            if (!json.ok || !json.record ||
+                typeof json.record !== 'object' ||
+                Array.isArray(json.record) ||
+                !Object.keys(json.record).length) {
+                throw new Error('Station measurements unavailable');
+            }
+
+            render(json.record, json.meta || {});
+            status.textContent = `Observed: ${formatObservationTime(json.record.TimeStamp)}`;
             await loadCampbellHistory();
         } catch (error) {
             console.error(error);
-            content.className = 'dashboard-loading-panel dashboard-loading-panel-error';
-            content.textContent = 'Unable to load Horsepool station packet.';
-            status.textContent = 'Load failed.';
+
+            if (latestRecord) {
+                status.textContent = `Refresh failed. Showing previous data from ${formatObservationTime(latestRecord.TimeStamp)}.`;
+            } else {
+                content.className = 'dashboard-loading-panel dashboard-loading-panel-error';
+                content.textContent = `Unable to load ${stationName} measurements. Select Refresh data to try again.`;
+                status.textContent = 'Station unavailable.';
+            }
         } finally {
             refreshBtn.disabled = false;
         }
@@ -709,5 +735,6 @@
 
     loadHorsepool();
 })();
+
 </script>
 @endpush

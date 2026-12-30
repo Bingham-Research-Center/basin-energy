@@ -97,7 +97,7 @@
 
             <div class="row">
 
-                <div class="col-lg-6 mb-4">
+<div class="col-12 mb-4">
                     <div class="card h-100">
                         <div class="card-header">
                             <strong>Atmospheric Conditions</strong>
@@ -111,19 +111,6 @@
                     </div>
                 </div>
 
-                <div class="col-lg-6 mb-4">
-                    <div class="card h-100">
-                        <div class="card-header">
-                            <strong>Station Location</strong>
-                        </div>
-                        <div class="card-body d-flex align-items-center justify-content-center"
-                             style="min-height: 180px;">
-                            <span class="text-muted">
-                                Station coordinates not yet configured.
-                            </span>
-                        </div>
-                    </div>
-                </div>
 
             </div>
 
@@ -190,10 +177,15 @@
 document.addEventListener('DOMContentLoaded', function () {
     const element = document.getElementById('otherSiteMap');
 
-    if (!element || typeof L === 'undefined') {
+    if (!element) {
         return;
     }
 
+    if (typeof L === 'undefined') {
+        document.getElementById('otherSiteMapStatus').textContent =
+            'Unable to load the station map. Refresh the page to try again.';
+        return;
+    }
     const latitude = Number.parseFloat(element.dataset.latitude);
     const longitude = Number.parseFloat(element.dataset.longitude);
 
