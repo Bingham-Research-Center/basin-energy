@@ -79,7 +79,21 @@ function initialiseAdminWeather() {
             present(data);
             const time = observedTime(data.observed_at);
             observedAt.textContent = time ? 'As of ' + time : 'Observation time unavailable';
-            warn(data.stale ? (data.message || 'This observation may be out of date.') : '');
+            const warnings = [];
+
+            if (data.stale) {
+                warnings.push(data.message || 'This observation may be out of date.');
+            }
+
+            if (!available(data.temperature_f) ||
+                !available(data.wind_mph) ||
+                !available(data.humidity_percent) ||
+                typeof data.conditions !== 'string' ||
+                !data.conditions.trim()) {
+                warnings.push('Some weather measurements were not reported by the station.');
+            }
+
+            warn(warnings.join(' '));
         } catch (error) {
             console.warn('Admin weather:', error);
             present({});
